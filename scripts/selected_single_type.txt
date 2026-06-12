@@ -1,0 +1,8 @@
+water -> squirtle
+grass -> bulbasur
+ground -> diglet
+flying -> pidgeot
+psychic -> alakazam
+bug -> pinsir
+rock -> onix
+steel -> Registeel

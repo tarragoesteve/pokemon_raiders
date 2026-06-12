@@ -1,0 +1,5 @@
+pikachu -> weak to ground
+charizard -> weak to water
+dragonite -> weak to ice
+lapras -> weak to electric
+snorlax -> weak to fighting

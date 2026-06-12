@@ -1,0 +1,3 @@
+Flash -> Allows to see the remaining level pokemons
+Future Sight -> Play it instead of an attack, after attakcs are revaled
+Splash -> 

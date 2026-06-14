@@ -13,7 +13,7 @@ ferroseed
 nincada
 gligar
 baltoy
-rhydon
+onix
 steelix
 dottler
 lunatone

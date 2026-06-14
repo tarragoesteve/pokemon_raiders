@@ -30,7 +30,7 @@ Game content:
         pidgeot
         alakazam
         pinsir
-        onix
+        sudowoodo
         Registeel
     + 28 dual type pokemons (1 for each pair). When you get them, you must choose one of the medals they come with (corresponding to their type)
         ![lugia_card](./output/cards/lugia.png)
@@ -50,7 +50,7 @@ Game content:
         nincada
         gligar
         baltoy
-        rhydon
+        onix
         steelix
         dottler
         lunatone

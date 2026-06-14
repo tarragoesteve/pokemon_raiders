@@ -580,7 +580,7 @@ def create_card_image(
         )
         draw.text(
             (text_center_x, mm_to_px(67.2, dpi)),
-            "effective, its power becomes 6",
+            "effective, its power becomes 7",
             fill=(0, 0, 0),
             anchor="mm",
             font=title_font,

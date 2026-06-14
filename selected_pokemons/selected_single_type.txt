@@ -4,5 +4,5 @@ diglett
 pidgeot
 alakazam
 pinsir
-onix
+sudowoodo
 Registeel

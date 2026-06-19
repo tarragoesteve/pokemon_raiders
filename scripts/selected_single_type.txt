@@ -4,5 +4,5 @@ ground -> diglet
 flying -> pidgeot
 psychic -> alakazam
 bug -> pinsir
-rock -> onix
+rock -> sudowudo
 steel -> Registeel

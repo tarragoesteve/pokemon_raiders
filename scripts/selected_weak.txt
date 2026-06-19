@@ -3,3 +3,19 @@ charizard -> weak to water
 dragonite -> weak to ice
 lapras -> weak to electric
 snorlax -> weak to fighting
+
+
+water, grass, ground, flying, psychic, bug, rock, steel
+
+****
+    "normal", "fire", "electric", "ice",
+    "fighting", "poison", 
+    "ghost", "dragon", "dark"
+non-used types for attacks:
+    "fire", "electric", "ice", "fighting", "poison" 
+
+fighting 1 --> snorlax
+poison 2 --> togepi
+ice 3 --> dragonite
+fire 4  --> Ninetales (absorbs fire attacks)
+electric 5 --> 	Jolteon (absorbs electric attack)

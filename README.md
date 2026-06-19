@@ -23,9 +23,8 @@ Game content:
 + Encounter deck:
     + 8 single-type pokemons (1 for each medal type). Highest bid adds the pokemon to their colection. In case of tie, randomize the winner
         ![squirtle_card](./output/cards/squirtle.png)
-
         squirtle
-        bulbasaur
+        chikorita
         diglett
         pidgeot
         alakazam
@@ -34,7 +33,6 @@ Game content:
         Registeel
     + 28 dual type pokemons (1 for each pair). When you get them, you must choose one of the medals they come with (corresponding to their type)
         ![lugia_card](./output/cards/lugia.png)
-
         shuckle
         scizor
         butterfree
@@ -63,14 +61,14 @@ Game content:
         slowking
         kabutops
         empoleon
-    + 5 weak pokemon, they do not have a medal associated, instead they let you choose between two random discarded pokemons
+    + 3 weak pokemon, they do not have a medal associated, instead they let you choose between two random discarded pokemons
         ![pikachu_card](./output/cards/pikachu.png)
-
-        pikachu -> weak to ground
-        charizard -> weak to water
-        dragonite -> weak to ice
-        lapras -> weak to electric
-        snorlax -> weak to fighting
+            fighting 1 --> snorlax
+            poison 2 --> togepi
+            ice 3 --> dragonite
+    + 2 Resistant pokemons, they do not have a medal associated, instead they let you choose between two random discarded pokemons:
+            Ninetales --> fire 4
+            Jolteon --> electric 5
     + 2 joker pokemons: their medal act like a joker, can be any type
         ![mew_card](./output/cards/mew.png)
 
@@ -88,13 +86,13 @@ Game content:
             + 5: Look at the top two pokemons of the discard pile and add one to your collection
 + 8 basic medals, one for each type: water, grass, ground, flying, psychic, bug, rock, steel
 + 6 sets of basics attacks, each containing attacks from 1 to 5:
-    + 1 ground
-    + 2 water
+    + 1 fighting
+    + 2 poison
     + 3 ice
-    + 4 electric
-    + 5 fighting
+    + 4 fire
+    + 5 electric
 + 6 copies of each of the 4 TM that can be learned from the move tutors:
     + Flash: Allows to see all the hidden encounters of the rounds, use it outside of bids.
     + Future Sight: After all attacks are revealed, you can use another attack
     + Splash: Attack power of 0
-    + Hyperbeam: Attack power of 6 but your next attack will be modified to 2.5 power.
+    + Hyperbeam: Attack power of 6 but your next attack will be reduced to power 1.

@@ -1,5 +1,3 @@
-pikachu
-charizard
-dragonite
-lapras
 snorlax
+togepi
+dragonite

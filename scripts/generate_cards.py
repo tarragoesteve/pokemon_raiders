@@ -6,11 +6,6 @@ Produces:
 - A4 PDF sheets with multiple cards per page (63mm × 88mm cards)
 
 Card types:
-- Single-type Pokemon (8): 1 medal hexagon
-- Dual-type Pokemon (28): 2 medal hexagons (top + bottom)
-- Weakness Pokemon (5): weakness type + "Choose 1 of 2 discarded"
-- Joker Pokemon (2): wildcard medal hexagon
-- Move tutor cards (24): TM name + description
 """
 
 from __future__ import annotations
@@ -48,6 +43,8 @@ TYPE_ICON_FILENAMES = {
     "ice": "Ice icon SwSh.png",
     "electric": "Electric icon SwSh.png",
     "fighting": "Fighting icon SwSh.png",
+    "fire": "Fire icon SwSh.png",
+    "poison": "Poison icon SwSh.png",
 }
 
 TYPE_ICON_URL = "https://bulbapedia.bulbagarden.net/wiki/Special:Redirect/file/{}"
@@ -67,15 +64,18 @@ TYPE_COLORS = {
     "bug": (0xA8, 0xB8, 0x20),        # Olive
     "rock": (0xB8, 0xA0, 0x38),       # Gray-brown
     "steel": (0xB8, 0xB8, 0xD0),      # Gray
-    # Weakness types
+    # Attack types used in this project.
     "ice": (0x98, 0xD8, 0xD8),        # Light blue/cyan
     "electric": (0xF8, 0xD8, 0x30),   # Yellow
     "fighting": (0xC0, 0x30, 0x28),   # Dark red
+    "fire": (0xF0, 0x80, 0x30),       # Orange-red
+    "poison": (0xA0, 0x40, 0xA0),     # Purple
 }
 
 WILDCARD_COLOR = (0xCC, 0xCC, 0xCC)   # Gray for joker/wildcard
 CARD_BORDER_COLOR = (0, 0, 0)
 CARD_BORDER_STROKE_MM = 2
+MEDAL_RADIUS_MM = 10
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -86,6 +86,7 @@ class CardCategory(Enum):
     SINGLE_TYPE = "single_type"
     DUAL_TYPE = "dual_type"
     WEAKNESS = "weakness"
+    RESISTANT = "resistant"
     JOKER = "joker"
     TUTOR = "tutor"
 
@@ -98,6 +99,8 @@ class Pokemon:
     category: CardCategory
     weakness: Optional[str] = None  # Only for WEAKNESS category
     weakness_number: Optional[int] = None  # e.g., 1 for "ground 1"
+    resistance: Optional[str] = None  # Only for RESISTANT category
+    resistance_number: Optional[int] = None  # e.g., 4 for "fire 4"
 
 
 @dataclass
@@ -179,11 +182,13 @@ def load_selected_pokemon(pokemon_data: dict) -> list[Pokemon]:
 
     # Weakness
     weaknesses = {
-        "pikachu": "ground",
-        "charizard": "water",
-        "dragonite": "ice",
-        "lapras": "electric",
         "snorlax": "fighting",
+        "togepi": "poison",
+        "dragonite": "ice",
+    }
+    resistances = {
+        "ninetales": "fire",
+        "jolteon": "electric",
     }
     weak_types = read_pokemon_list(SELECTED_POKEMONS_DIR / "selected_weak.txt")
     for name in weak_types:
@@ -194,6 +199,18 @@ def load_selected_pokemon(pokemon_data: dict) -> list[Pokemon]:
             pokemons.append(Pokemon(
                 name, dex, types, CardCategory.WEAKNESS,
                 weakness=weakness, weakness_number=weak_num
+            ))
+
+    # Resistance
+    resistant_types = read_pokemon_list(SELECTED_POKEMONS_DIR / "selected_resistant.txt")
+    for name in resistant_types:
+        if name in pokemon_data:
+            dex, types = pokemon_data[name]
+            resistance = resistances.get(name, "unknown")
+            resist_num = attack_type_powers.get(resistance, 1)
+            pokemons.append(Pokemon(
+                name, dex, types, CardCategory.RESISTANT,
+                resistance=resistance, resistance_number=resist_num
             ))
 
     # Joker
@@ -343,11 +360,24 @@ def get_move_tutor_icon(max_size_px: int) -> Image.Image | None:
         return None
 
 
-def draw_hexagon(draw: ImageDraw.ImageDraw, center_x: float, center_y: float, radius: float, fill: tuple, outline: tuple = None, width: int = 1) -> None:
-    """Draw a regular hexagon with side length = radius."""
+def draw_regular_polygon(
+    draw: ImageDraw.ImageDraw,
+    center_x: float,
+    center_y: float,
+    radius: float,
+    sides: int,
+    fill: tuple,
+    outline: tuple = None,
+    width: int = 1,
+    rotation_radians: float = 0.0,
+) -> None:
+    """Draw a regular polygon centered at the given point."""
     points = [
-        (center_x + radius * math.cos(math.pi / 3 * i), center_y + radius * math.sin(math.pi / 3 * i))
-        for i in range(6)
+        (
+            center_x + radius * math.cos((2 * math.pi * i / sides) + rotation_radians),
+            center_y + radius * math.sin((2 * math.pi * i / sides) + rotation_radians),
+        )
+        for i in range(sides)
     ]
     draw.polygon(points, fill=fill, outline=outline, width=width)
 
@@ -386,10 +416,20 @@ def draw_medal_hexagon(
     type_name: str,
     dpi: int = 300,
 ) -> None:
-    """Draw a medal hexagon with 2.5 cm total width and a Let’s Go type symbol."""
-    hex_radius = mm_to_px(12.5, dpi)
+    """Draw a medal octagon with 2.5 cm total width and a Let's Go type symbol."""
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
     color = TYPE_COLORS.get(type_name, WILDCARD_COLOR)
-    draw_hexagon(draw, center_x, center_y, hex_radius, fill=color, outline=(0, 0, 0), width=6)
+    draw_regular_polygon(
+        draw,
+        center_x,
+        center_y,
+        hex_radius,
+        sides=8,
+        fill=color,
+        outline=(0, 0, 0),
+        width=6,
+        rotation_radians=math.pi / 8,
+    )
     if type_name == "wildcard":
         question_mark_size = hex_radius*1.5
         font = get_font(question_mark_size, bold=True)
@@ -465,6 +505,73 @@ def draw_name_tag(
     image.paste(rotated, (paste_x, paste_y), rotated)
 
 
+def draw_single_type_name_plate(
+    draw: ImageDraw.ImageDraw,
+    image_width: int,
+    image_height: int,
+    text: str,
+    *,
+    anchor_centers: Optional[list[int]] = None,
+    medal_radius_px: Optional[int] = None,
+    dpi: int = 300,
+) -> None:
+    """Draw a centered bottom trapezoid plate with dual-type sizing across all cards."""
+    plate_center_x = image_width // 2
+
+    # Keep one consistent trapezoid size everywhere, matching the dual-type card geometry.
+    radius = medal_radius_px or mm_to_px(MEDAL_RADIUS_MM, dpi)
+    guide_offset = int(radius * math.cos(3 * math.pi / 8))
+    dual_center_separation = int(4 * radius * math.cos(math.pi / 8))
+
+    plate_top_width = dual_center_separation - (2 * guide_offset)
+    plate_bottom_width = dual_center_separation + (2 * guide_offset)
+    top_left_x = plate_center_x - (plate_top_width // 2)
+    top_right_x = plate_center_x + (plate_top_width // 2)
+    bottom_left_x = plate_center_x - (plate_bottom_width // 2)
+    bottom_right_x = plate_center_x + (plate_bottom_width // 2)
+
+    side_inset = abs(bottom_left_x - top_left_x)
+    plate_height = side_inset
+    plate_bottom = image_height - mm_to_px(2, dpi)
+    plate_top = plate_bottom - plate_height
+
+    points = [
+        (top_left_x, plate_top),
+        (top_right_x, plate_top),
+        (bottom_right_x, plate_bottom),
+        (bottom_left_x, plate_bottom),
+    ]
+    draw.polygon(points, fill=(255, 255, 255), outline=(0, 0, 0), width=4)
+
+    plate_font = get_fitted_font(
+        text.upper(),
+        max_width_px=min(plate_top_width, plate_bottom_width) - mm_to_px(6, dpi),
+        max_height_px=plate_height - mm_to_px(2.5, dpi),
+        initial_size_px=mm_to_px(3.4, dpi),
+        min_size_px=mm_to_px(2.1, dpi),
+        bold=True,
+    )
+    draw.text(
+        (plate_center_x, plate_top + (plate_height // 2) + mm_to_px(0.6, dpi)),
+        text.upper(),
+        fill=(0, 0, 0),
+        anchor="mm",
+        font=plate_font,
+    )
+
+
+def load_pokemon_background(width_px: int, height_px: int, bg_path: Path = CARD_IMAGES_DIR / "pokemon_background.png") -> Image.Image | None:
+    """Load and scale pokemon background image, or return None if not found."""
+    if not bg_path.exists():
+        return None
+    try:
+        bg = Image.open(bg_path).convert("RGBA")
+        bg = bg.resize((width_px, height_px), Image.Resampling.LANCZOS)
+        return bg
+    except Exception:
+        return None
+
+
 def create_card_image(
     pokemon: Pokemon,
     card_width_mm: float = 63,
@@ -476,6 +583,12 @@ def create_card_image(
     height_px = mm_to_px(card_height_mm, dpi)
 
     img = create_soft_gradient(width_px, height_px)
+    
+    # Layer the background image if available
+    bg = load_pokemon_background(width_px, height_px)
+    if bg is not None:
+        img.paste(bg, (0, 0), bg)
+    
     draw = ImageDraw.Draw(img)
 
     # Border
@@ -488,28 +601,39 @@ def create_card_image(
 
     info_font = get_font(mm_to_px(2.8, dpi), bold=True)
 
-    # Medal hexagons aligned to the top and bottom borders.
-    hex_radius = mm_to_px(12.5, dpi)
-    hex_vertical_offset = int(math.sin(math.pi / 3) * hex_radius)
-    hex_y_top = border_px + hex_vertical_offset
-    hex_y_bottom = height_px - border_px - hex_vertical_offset
+    # Medal shapes aligned to the card borders.
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    octagon_vertical_offset = int(math.sin(3 * math.pi / 8) * hex_radius)
+    hex_y_top = border_px + octagon_vertical_offset
     hex_x_center = width_px // 2
+    dual_center_separation = int(4 * hex_radius * math.cos(math.pi / 8))
+    dual_left_x = hex_x_center - (dual_center_separation // 2)
+    dual_right_x = hex_x_center + (dual_center_separation // 2)
 
     if pokemon.category == CardCategory.SINGLE_TYPE:
         draw_medal_hexagon(img, draw, hex_x_center, hex_y_top, pokemon.types[0], dpi)
     elif pokemon.category == CardCategory.DUAL_TYPE:
-        draw_medal_hexagon(img, draw, hex_x_center, hex_y_top, pokemon.types[0], dpi)
-        draw_medal_hexagon(img, draw, hex_x_center, hex_y_bottom, pokemon.types[1], dpi)
+        draw_medal_hexagon(img, draw, dual_left_x, hex_y_top, pokemon.types[0], dpi)
+        draw_medal_hexagon(img, draw, dual_right_x, hex_y_top, pokemon.types[1], dpi)
+        separator_font = get_font(mm_to_px(9, dpi), bold=False)
+        draw.text((hex_x_center, hex_y_top), "||", fill=(0, 0, 0), anchor="mm", font=separator_font)
     elif pokemon.category == CardCategory.JOKER:
         draw_medal_hexagon(img, draw, hex_x_center, hex_y_top, "wildcard", dpi)
     elif pokemon.category == CardCategory.WEAKNESS:
         pass
+    elif pokemon.category == CardCategory.RESISTANT:
+        pass
+    
+    draw_single_type_name_plate(
+        draw,
+        width_px,
+        height_px,
+        pokemon.name,
+        anchor_centers=[dual_left_x, dual_right_x],
+        medal_radius_px=hex_radius,
+        dpi=dpi,
+    )
 
-    if pokemon.category in [CardCategory.WEAKNESS, CardCategory.JOKER, CardCategory.SINGLE_TYPE]:
-        draw_name_tag(img, pokemon.name, side="top-right", dpi=dpi)
-    else:
-        draw_name_tag(img, pokemon.name, side="top-right", dpi=dpi)
-        draw_name_tag(img, pokemon.name, side="bottom-left", dpi=dpi)
 
     # Try to load and center Pokemon pixel-art image
     image_file = CARD_IMAGES_DIR / f"{pokemon.name}.gif"
@@ -523,13 +647,25 @@ def create_card_image(
     if image_file:
         try:
             poke_img = Image.open(image_file).convert('RGBA')
-            # Scale to fit between the aligned top and bottom medals.
-            max_w, max_h = mm_to_px(33, dpi), mm_to_px(32, dpi)
+            bbox = poke_img.getbbox()
+            if bbox:
+                poke_img = poke_img.crop(bbox)
+
+            # Single and dual-type cards use a larger centered illustration area.
+            if pokemon.category in [CardCategory.SINGLE_TYPE, CardCategory.DUAL_TYPE]:
+                max_w, max_h = mm_to_px(44, dpi), mm_to_px(40, dpi)
+            else:
+                max_w, max_h = mm_to_px(33, dpi), mm_to_px(32, dpi)
             poke_img.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
             img_x = (width_px - poke_img.width) // 2
-            img_y = (height_px - poke_img.height) // 2
+            if pokemon.category in [CardCategory.SINGLE_TYPE, CardCategory.DUAL_TYPE]:
+                img_y = mm_to_px(27, dpi) + ((mm_to_px(43, dpi) - poke_img.height) // 2)
+            else:
+                img_y = (height_px - poke_img.height) // 2
             if pokemon.category == CardCategory.WEAKNESS:
-                img_y = mm_to_px(28, dpi)
+                img_y = mm_to_px(36, dpi)
+            if pokemon.category == CardCategory.RESISTANT:
+                img_y = mm_to_px(36, dpi)
             img.paste(poke_img, (img_x, img_y), poke_img)
         except Exception as e:
             print(f"  Warning: Could not load image for {pokemon.name}: {e}")
@@ -537,8 +673,8 @@ def create_card_image(
     if pokemon.category == CardCategory.WEAKNESS:
         panel_left = mm_to_px(6.5, dpi)
         panel_right = width_px - mm_to_px(6.5, dpi)
-        panel_top = mm_to_px(59, dpi)
-        panel_bottom = height_px - mm_to_px(7, dpi)
+        panel_top = mm_to_px(8.5, dpi)
+        panel_bottom = mm_to_px(31.5, dpi)
         panel_width = 4
 
         draw.rectangle(
@@ -572,29 +708,95 @@ def create_card_image(
         reward_font = get_font(mm_to_px(1.55, dpi), bold=False)
         text_center_x = width_px // 2
         draw.text(
-            (text_center_x, mm_to_px(63.2, dpi)),
+            (text_center_x, mm_to_px(12.7, dpi)),
             f"{pokemon.weakness.title()} ({pokemon.weakness_number}) attack is super",
             fill=(0, 0, 0),
             anchor="mm",
             font=title_font,
         )
         draw.text(
-            (text_center_x, mm_to_px(67.2, dpi)),
-            "effective, its power becomes 7",
+            (text_center_x, mm_to_px(16.7, dpi)),
+            "effective, its power becomes 6",
             fill=(0, 0, 0),
             anchor="mm",
             font=title_font,
         )
         draw.text(
-            (text_center_x, mm_to_px(73.1, dpi)),
+            (text_center_x, mm_to_px(22.6, dpi)),
             "Reward: Look at the top two Pokemons of the",
             fill=(0, 0, 0),
             anchor="mm",
             font=reward_font,
         )
         draw.text(
-            (text_center_x, mm_to_px(76.5, dpi)),
-            "discarded pile and add one to your collection.",
+            (text_center_x, mm_to_px(26.0, dpi)),
+            "reward pile and add one to your collection.",
+            fill=(0, 0, 0),
+            anchor="mm",
+            font=reward_font,
+        )
+
+    if pokemon.category == CardCategory.RESISTANT:
+        panel_left = mm_to_px(6.5, dpi)
+        panel_right = width_px - mm_to_px(6.5, dpi)
+        panel_top = mm_to_px(8.5, dpi)
+        panel_bottom = mm_to_px(31.5, dpi)
+        panel_width = 4
+
+        draw.rectangle(
+            [(panel_left, panel_top), (panel_right, panel_bottom)],
+            fill=(255, 255, 255),
+            outline=(0, 0, 0),
+            width=panel_width,
+        )
+
+        # Decorative corner diamonds
+        diamond_radius = mm_to_px(1.2, dpi)
+        for cx, cy in [
+            (panel_left, panel_top),
+            (panel_right, panel_top),
+            (panel_left, panel_bottom),
+            (panel_right, panel_bottom),
+        ]:
+            draw.polygon(
+                [
+                    (cx, cy - diamond_radius),
+                    (cx + diamond_radius, cy),
+                    (cx, cy + diamond_radius),
+                    (cx - diamond_radius, cy),
+                ],
+                fill=(255, 255, 255),
+                outline=(0, 0, 0),
+                width=2,
+            )
+
+        title_font = get_font(mm_to_px(2.2, dpi), bold=True)
+        reward_font = get_font(mm_to_px(1.55, dpi), bold=False)
+        text_center_x = width_px // 2
+        draw.text(
+            (text_center_x, mm_to_px(12.7, dpi)),
+            f"{pokemon.resistance.title()} ({pokemon.resistance_number}) attack power is",
+            fill=(0, 0, 0),
+            anchor="mm",
+            font=title_font,
+        )
+        draw.text(
+            (text_center_x, mm_to_px(16.7, dpi)),
+            "reduced to power 1",
+            fill=(0, 0, 0),
+            anchor="mm",
+            font=title_font,
+        )
+        draw.text(
+            (text_center_x, mm_to_px(22.6, dpi)),
+            "Reward: Look at the top two Pokemons of the",
+            fill=(0, 0, 0),
+            anchor="mm",
+            font=reward_font,
+        )
+        draw.text(
+            (text_center_x, mm_to_px(26.0, dpi)),
+            "reward pile and add one to your collection.",
             fill=(0, 0, 0),
             anchor="mm",
             font=reward_font,
@@ -615,6 +817,8 @@ def create_tutor_card_image(
 ) -> Image.Image:
     """Create a move tutor card with power number (if applicable) and effect description."""
     is_splash = tutor.name.lower() == "splash"
+    is_hyperbeam = tutor.name.lower() == "hyperbeam"
+    has_top_effect_box = tutor.name.lower() in {"flash", "future sight", "hyperbeam"}
     width_px = mm_to_px(card_width_mm, dpi)
     height_px = mm_to_px(card_height_mm, dpi)
 
@@ -661,6 +865,8 @@ def create_tutor_card_image(
                 img_x = (width_px - poke_img.width) // 2
                 if is_splash:
                     img_y = mm_to_px(56, dpi)
+                elif has_top_effect_box:
+                    img_y = mm_to_px(48, dpi)
                 else:
                     img_y = mm_to_px(26, dpi) if power is None else mm_to_px(32, dpi)
                 img.paste(poke_img, (img_x, img_y), poke_img)
@@ -668,20 +874,16 @@ def create_tutor_card_image(
                 print(f"  Warning: Could not load illustration for {illustration_pokemon}: {e}")
     
     # Draw TM name at top
-    name_font = get_fitted_font(
+    # Use trapezoid name plate for tutor name
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    draw_single_type_name_plate(
+        draw,
+        width_px,
+        height_px,
         tutor.name.upper(),
-        max_width_px=width_px - mm_to_px(10, dpi),
-        max_height_px=mm_to_px(8, dpi),
-        initial_size_px=mm_to_px(6.2, dpi),
-        min_size_px=mm_to_px(3.8, dpi),
-        bold=True,
-    )
-    draw.text(
-        (width_px // 2, mm_to_px(10, dpi)),
-        tutor.name.upper(),
-        fill=(0, 0, 0),
-        anchor="mm",
-        font=name_font,
+        anchor_centers=None,
+        medal_radius_px=hex_radius,
+        dpi=dpi,
     )
     
     # Draw power number if it exists
@@ -689,6 +891,12 @@ def create_tutor_card_image(
         if is_splash:
             number_font = get_font(mm_to_px(29, dpi), bold=True)
             number_y = mm_to_px(42, dpi)
+        elif is_hyperbeam:
+            number_font = get_font(mm_to_px(26, dpi), bold=True)
+            number_y = height_px // 2
+        elif has_top_effect_box:
+            number_font = get_font(mm_to_px(26, dpi), bold=True)
+            number_y = mm_to_px(41, dpi)
         elif illustration_pokemon:
             number_font = get_font(mm_to_px(26, dpi), bold=True)
             number_y = mm_to_px(24, dpi)
@@ -705,11 +913,15 @@ def create_tutor_card_image(
         )
     
     if not is_splash:
-        # Draw effect box at bottom
+        # Draw effect box at top for selected tutors, otherwise at bottom.
         panel_left = mm_to_px(6.5, dpi)
         panel_right = width_px - mm_to_px(6.5, dpi)
-        panel_top = mm_to_px(50, dpi)
-        panel_bottom = height_px - mm_to_px(7, dpi)
+        if has_top_effect_box:
+            panel_top = mm_to_px(8.5, dpi)
+            panel_bottom = mm_to_px(31.5, dpi)
+        else:
+            panel_top = mm_to_px(50, dpi)
+            panel_bottom = height_px - mm_to_px(7, dpi)
         panel_width = 3
 
         draw.rectangle(
@@ -752,8 +964,9 @@ def create_tutor_card_image(
             spacing_px=effect_spacing,
         )
         text_center_x = width_px // 2
+        text_center_y = (panel_top + panel_bottom) // 2
         draw.multiline_text(
-            (text_center_x, mm_to_px(62, dpi)),
+            (text_center_x, text_center_y),
             effect,
             fill=(0, 0, 0),
             anchor="mm",
@@ -801,20 +1014,19 @@ def create_basic_attack_card_image(
         width=border_px
     )
     
-    # Try to load and place type icon in background (large, semi-transparent effect)
-    icon = get_type_icon(attack_type, max_size_px=mm_to_px(50, dpi))
+    # Place the type icon near the top-center so the attack number stays unobstructed.
+    icon = get_type_icon(attack_type, max_size_px=mm_to_px(18, dpi))
     if icon is not None:
-        # Create a semi-transparent overlay of the icon
+        # Keep icon white and fully visible over the gradient background.
         icon_overlay = Image.new("RGBA", icon.size)
         icon_overlay.paste(icon, (0, 0))
-        # Reduce opacity for background effect
         icon_data = icon_overlay.getdata()
-        new_data = [(r, g, b, int(a * 0.3)) for r, g, b, a in icon_data]
+        new_data = [(255, 255, 255, int(a)) for r, g, b, a in icon_data]
         icon_overlay.putdata(new_data)
-        
-        # Position in center
+
+        # Position near top-center of card.
         icon_x = (width_px - icon.width) // 2
-        icon_y = (height_px - icon.height) // 2
+        icon_y = mm_to_px(6.5, dpi)
         img.paste(icon_overlay, (icon_x, icon_y), icon_overlay)
     
     # Draw large black number in center
@@ -827,14 +1039,16 @@ def create_basic_attack_card_image(
         font=number_font,
     )
     
-    # Draw type name at bottom
-    type_font = get_font(mm_to_px(4, dpi), bold=True)
-    draw.text(
-        (width_px // 2, height_px - mm_to_px(6, dpi)),
+    # Use trapezoid name plate for attack name
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    draw_single_type_name_plate(
+        draw,
+        width_px,
+        height_px,
         attack_type.upper(),
-        fill=(0, 0, 0),
-        anchor="mm",
-        font=type_font,
+        anchor_centers=None,
+        medal_radius_px=hex_radius,
+        dpi=dpi,
     )
     
     return img
@@ -860,18 +1074,29 @@ def create_basic_medal_card_image(
         width=border_px,
     )
 
-    hex_radius = mm_to_px(12.5, dpi)
-    hex_vertical_offset = int(math.sin(math.pi / 3) * hex_radius)
-    hex_y_top = border_px + hex_vertical_offset
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    octagon_vertical_offset = int(math.sin(3 * math.pi / 8) * hex_radius)
+    hex_y_top = border_px + octagon_vertical_offset
     hex_x_center = width_px // 2
     draw_medal_hexagon(img, draw, hex_x_center, hex_y_top, medal_type, dpi)
 
-    draw_name_tag(img, f"{medal_type} medal", side="top-right", dpi=dpi)
+    # Use trapezoid name plate for medal name
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    draw_single_type_name_plate(
+        draw,
+        width_px,
+        height_px,
+        f"{medal_type} medal",
+        anchor_centers=None,
+        medal_radius_px=hex_radius,
+        dpi=dpi,
+    )
 
     panel_left = mm_to_px(7, dpi)
     panel_right = width_px - mm_to_px(7, dpi)
-    panel_top = mm_to_px(64, dpi)
-    panel_bottom = height_px - mm_to_px(9, dpi)
+    panel_height = mm_to_px(15, dpi)
+    panel_top = (height_px - panel_height) // 2
+    panel_bottom = panel_top + panel_height
     draw.rectangle(
         [(panel_left, panel_top), (panel_right, panel_bottom)],
         fill=(255, 255, 255),
@@ -909,6 +1134,12 @@ def create_move_tutor_card_image(
     height_px = mm_to_px(card_height_mm, dpi)
 
     img = create_soft_gradient(width_px, height_px)
+
+    # Match Pokemon cards by layering the shared Pokemon background image.
+    bg = load_pokemon_background(width_px, height_px)
+    if bg is not None:
+        img.paste(bg, (0, 0), bg)
+
     draw = ImageDraw.Draw(img)
 
     border_px = mm_to_px(CARD_BORDER_STROKE_MM, dpi)
@@ -918,18 +1149,28 @@ def create_move_tutor_card_image(
         width=border_px,
     )
 
-    draw_name_tag(img, "Move Tutor", side="top-right", dpi=dpi)
+    # Use trapezoid name plate for move tutor label
+    hex_radius = mm_to_px(MEDAL_RADIUS_MM, dpi)
+    draw_single_type_name_plate(
+        draw,
+        width_px,
+        height_px,
+        "Move Tutor",
+        anchor_centers=None,
+        medal_radius_px=hex_radius,
+        dpi=dpi,
+    )
 
     icon = get_move_tutor_icon(max_size_px=mm_to_px(28, dpi))
     if icon is not None:
         icon_x = (width_px - icon.width) // 2
-        icon_y = mm_to_px(17, dpi)
+        icon_y = mm_to_px(46.5, dpi)
         img.paste(icon, (icon_x, icon_y), icon)
 
     panel_left = mm_to_px(5.5, dpi)
     panel_right = width_px - mm_to_px(5.5, dpi)
-    panel_top = mm_to_px(46, dpi)
-    panel_bottom = height_px - mm_to_px(6.5, dpi)
+    panel_top = mm_to_px(8.5, dpi)
+    panel_bottom = mm_to_px(43, dpi)
 
     draw.rectangle(
         [(panel_left, panel_top), (panel_right, panel_bottom)],
@@ -961,17 +1202,18 @@ def create_move_tutor_card_image(
     rewards_text = (
         "1: Obtain Flash\n"
         "2: Obtain Future Sight\n"
-        "3: Obtain Splash\n"
+        "3: Add one pokemon from the top of\n"
+        "the reward pile to your collection\n"
         "4: Obtain Hyperbeam\n"
         "5: Look at the top two pokemons of\n"
-        "the discard pile and add one to your collection"
+        "the reward pile and add one to your collection"
     )
 
     title_font = get_fitted_multiline_font(
         draw,
         title_text,
         max_width_px=(panel_right - panel_left) - mm_to_px(4.5, dpi),
-        max_height_px=mm_to_px(8, dpi),
+        max_height_px=mm_to_px(8.5, dpi),
         initial_size_px=mm_to_px(2.2, dpi),
         min_size_px=mm_to_px(1.7, dpi),
         bold=True,
@@ -981,7 +1223,7 @@ def create_move_tutor_card_image(
         draw,
         rewards_text,
         max_width_px=(panel_right - panel_left) - mm_to_px(4.5, dpi),
-        max_height_px=(panel_bottom - panel_top) - mm_to_px(13, dpi),
+        max_height_px=(panel_bottom - panel_top) - mm_to_px(13.5, dpi),
         initial_size_px=mm_to_px(1.9, dpi),
         min_size_px=mm_to_px(1.45, dpi),
         bold=False,
@@ -990,7 +1232,7 @@ def create_move_tutor_card_image(
 
     text_center_x = width_px // 2
     draw.multiline_text(
-        (text_center_x, mm_to_px(50.5, dpi)),
+        (text_center_x, mm_to_px(12.8, dpi)),
         title_text,
         fill=(0, 0, 0),
         anchor="ma",
@@ -999,7 +1241,7 @@ def create_move_tutor_card_image(
         spacing=mm_to_px(0.55, dpi),
     )
     draw.multiline_text(
-        (text_center_x, mm_to_px(57.5, dpi)),
+        (text_center_x, mm_to_px(19.8, dpi)),
         rewards_text,
         fill=(0, 0, 0),
         anchor="ma",
@@ -1125,10 +1367,9 @@ def generate_all_cards(output_dir: Path) -> None:
     # Generate tutor cards
     print("Generating tutor cards...")
     tutors = [
-        (TutorCard("Flash", "", 1, 6), None, "ground", "Allows to see all the hidden\nencounters of the rounds,\nuse it outside of bids.", None),
-        (TutorCard("Future Sight", "", 2, 6), None, "water", "After all attacks are revealed,\nyou can use another attack", "future_sight_mewtwo"),
-        (TutorCard("Splash", "", 0, 6), 0, "ice", "Attack power of 0", "magikarp"),
-        (TutorCard("Hyperbeam", "", 6, 6), 6, "electric", "Attack power of 6 but your next\nattack will be modified to 2.5 power.", None),
+        (TutorCard("Flash", "", 1, 6), None, "fighting", "Allows to see all the hidden\nencounters of the rounds,\nuse it outside of bids.", None),
+        (TutorCard("Future Sight", "", 2, 6), None, "poison", "After all attacks are revealed,\nyou can use another attack", "future_sight_mewtwo"),
+        (TutorCard("Hyperbeam", "", 6, 6), 6, "electric", "Attack power of 6 but your next\nattack will be modified to 1 power.", None),
     ]
     for tutor, power, attack_type, effect, illustration_pokemon in tutors:
         for i in range(tutor.count):
@@ -1143,11 +1384,11 @@ def generate_all_cards(output_dir: Path) -> None:
     # Generate basic attack cards
     print("Generating basic attack cards...")
     attack_mapping = {
-        1: "ground",
-        2: "water",
+        1: "fighting",
+        2: "poison",
         3: "ice",
-        4: "electric",
-        5: "fighting",
+        4: "fire",
+        5: "electric",
     }
     for power, attack_type in attack_mapping.items():
         for i in range(6):
